@@ -431,34 +431,62 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest='command', required=True)
     e = sub.add_parser('export')
     work = Path(os.path.normpath(Path(__file__).resolve().parent / '../work'))
-    e.add_argument('--source', type=Path, help='Fitted bundle (default: bundle from ../work/fit/RESULT.json)')
-    e.add_argument('--structure', type=Path, help='Export geometry (default: <source>/structure.npz)')
+    e.add_argument('--frozen-v1', action='store_true',
+                   help='Use ../work/frozen_V1/result/final, ../work/L02_structure.npz and <interface>/V_func_tmp')
+    e.add_argument('--source', type=Path, help='Fitted bundle (normally from ../work/fit/RESULT.json)')
+    e.add_argument('--structure', type=Path, help='Export geometry (normally <source>/structure.npz)')
     e.add_argument('--code', type=Path, default=LOCAL_CODE, help='Runtime code (default: 4_potential/local)')
-    e.add_argument('--output', type=Path, default=work/'model', help='New model directory (default: ../work/model)')
-    e.add_argument('--scalar-offset-eV', type=float, default=0.0, help='Fixed scalar energy offset in eV (default: 0)')
+    e.add_argument('--output', type=Path, help='New model directory (normally ../work/model)')
+    e.add_argument('--scalar-offset-eV', type=float, help='Fixed scalar offset (required with --frozen-v1, otherwise 0 eV)')
     v = sub.add_parser('verify'); v.add_argument('model', type=Path)
     b = sub.add_parser('export-background')
-    b.add_argument('--source', type=Path, required=True); b.add_argument('--output', type=Path, required=True)
+    b.add_argument('--source', type=Path, default=work/'DFT_only/primitive.bin', help='DFT-only input (default: %(default)s)')
+    b.add_argument('--output', type=Path, default=work/'basis/pure_H0.au', help='New background file (default: %(default)s)')
     b = sub.add_parser('prepare-projection')
-    for key in ('model','wan-dir','translations','background','output'):
-        b.add_argument('--'+key,type=Path,required=True)
-    b.add_argument('--grid-weight',type=float,required=True);b.add_argument('--nwan',type=int,default=30)
-    b.add_argument('--kz',type=float,nargs='+',required=True)
+    b.add_argument('--model', type=Path, help='Model directory (default: <interface>/V_func_tmp)')
+    b.add_argument('--wan-dir', type=Path, default=work/'wan', help='Wannier streams (default: %(default)s)')
+    b.add_argument('--translations', type=Path, default=work/'weighted_translations.dat', help='Weighted translations (default: %(default)s)')
+    b.add_argument('--background', type=Path, default=work/'basis/pure_H0.au', help='Pure H0 file (default: %(default)s)')
+    b.add_argument('--output', type=Path, default=work/'RVR', help='New projection directory (default: %(default)s)')
+    b.add_argument('--grid-weight',type=float,required=True,help='Integration weight for the supplied Wannier functions')
+    b.add_argument('--nwan',type=int,default=30)
+    b.add_argument('--kz',type=float,nargs='+',required=True,help='Distinct kz values to project')
     for name in ('evaluate','cal_Hsk'):
         a = sub.add_parser(name)
-        for key in ('model','structure','output'):
-            a.add_argument('--'+key, type=Path, required=True)
+        if name == 'evaluate':
+            for key in ('model','structure','output'):
+                a.add_argument('--'+key, type=Path, required=True)
+        else:
+            a.add_argument('--model', type=Path, help='Model directory (default: <interface>/V_func_tmp)')
+            a.add_argument('--structure', type=Path, default=work/'L04_structure.npz', help='Spin structure (default: %(default)s)')
+            a.add_argument('--output', type=Path, default=work/'H_case', help='New result directory (default: %(default)s)')
+            a.add_argument('--rvr', type=Path, default=work/'RVR/B_general', help='Projected matrix elements (default: %(default)s)')
+            a.add_argument('--background', type=Path, default=work/'basis/pure_H0.au', help='Pure H0 file (default: %(default)s)')
+            a.add_argument('--kpoints', type=Path, default=work/'kpoints.dat', help='Weighted k points (default: %(default)s)')
+            a.add_argument('--binary', type=Path, help='Native executable (default: <native_build>/local/cal_Hsk)')
+            a.add_argument('--components', action='store_true')
         a.add_argument('--derivative-sites', type=int, nargs='*', default=[])
         a.add_argument('--tangent', action='store_true', help='differentiate the fixed chart stored in structure.npz')
         a.add_argument('--step', type=float, default=.001)
         a.add_argument('--keep-intermediates', action='store_true',
                        help='keep diagnostic prediction arrays and, for cal_Hsk, native inputs and indices')
-        if name == 'cal_Hsk':
-            for key in ('rvr','background','kpoints','binary'):
-                a.add_argument('--'+key, type=Path, required=True)
-            a.add_argument('--components', action='store_true')
     args = p.parse_args()
+    if args.command in ('prepare-projection', 'cal_Hsk') and args.model is None:
+        args.model = importlib.import_module('7_spin.common').INTERFACE/'V_func_tmp'
+    if args.command == 'cal_Hsk' and args.binary is None:
+        args.binary = importlib.import_module('7_spin.common').BUILD/'local/cal_Hsk'
     if args.command == 'export':
+        if args.frozen_v1:
+            if args.scalar_offset_eV is None:
+                e.error('--frozen-v1 requires --scalar-offset-eV for the matching background')
+            args.source = args.source or work/'frozen_V1/result/final'
+            args.structure = args.structure or work/'L02_structure.npz'
+            if args.output is None:
+                args.output = importlib.import_module('7_spin.common').INTERFACE/'V_func_tmp'
+        if args.scalar_offset_eV is None:
+            args.scalar_offset_eV = 0.0
+        if args.output is None:
+            args.output = work/'model'
         if args.source is None:
             record = work/'fit/RESULT.json'
             try:

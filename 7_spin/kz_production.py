@@ -9,7 +9,7 @@ import time
 
 import numpy as np
 
-from common import CONFIG, WORK, chemical_potential, compute_node, quality_check, check_regression, save
+from common import CONFIG, SOURCE, WORK, chemical_potential, compute_node, quality_check, check_regression, save
 from common import atomic_npz, valid_npz, valid_json
 from common import ensure_eigensystem, band_density
 from run_material import binding, case_root, coefficients, native_batch, spin_structure, coefficient_identity, valid_coefficients, bind_case
@@ -201,18 +201,24 @@ def torque_finish(task,out=None):
 
 
 
-if __name__=='__main__':
+def main():
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('phase',choices=['stage','prepare','spectrum','spectrum-finish','torque','torque-finish'])
-    parser.add_argument('--z',type=int,choices=range(8),required=True)
-    parser.add_argument('--rvr',type=Path,required=True)
-    parser.add_argument('--tasks',type=Path,help='JSON list of [L, mesh, inner_step_rad, case_index]')
-    args=parser.parse_args();compute_node();check_regression();binding()
+    parser.add_argument('--z',type=int,choices=range(8),help='Worker index, required for stage, spectrum and torque')
+    parser.add_argument('--rvr',type=Path,help='Slice path (default: rvr_slices[z] or ../work/rvr_slices/zN.bin)')
+    parser.add_argument('--tasks',type=Path,default=SOURCE.parent/'work/tasks.json',
+                        help='JSON list of [L, mesh, inner_step_rad, case_index] (default: ../work/tasks.json)')
+    args=parser.parse_args()
+    if args.phase in ('stage','spectrum','torque'):
+        if args.z is None:
+            parser.error(f'--z is required for {args.phase}')
+        if args.rvr is None:
+            args.rvr = Path(CONFIG['rvr_slices'].get(str(args.z), SOURCE.parent/f'work/rvr_slices/z{args.z}.bin'))
+    compute_node();check_regression();binding()
     if args.phase=='stage':
         print(json.dumps(stage_slice(FULL_RVR,args.rvr,args.z),indent=2))
     else:
-        if args.tasks is None:parser.error('--tasks is required for calculation phases')
         tasks=read(args.tasks)
         if args.phase=='torque':torque_sector(tasks,args.z,args.rvr)
         else:
@@ -221,3 +227,7 @@ if __name__=='__main__':
                 elif args.phase=='spectrum':spectrum_sector(task,args.z,args.rvr)
                 elif args.phase=='spectrum-finish':spectrum_finish(task)
                 else:torque_finish(task)
+
+
+if __name__=='__main__':
+    main()

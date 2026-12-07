@@ -4,7 +4,7 @@
   "interface": "../work/model",
   "native_build": "../build",
   "references": "../work/wannier/references",
-  "work": "../work/shared",
+  "work": "../work",
   "model_id": "0000000000000000000000000000000000000000000000000000000000000000",
   "rvr_slices": {},
   "complete_energy": {

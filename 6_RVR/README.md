@@ -1,115 +1,97 @@
-# V1 RVR Usage Guide
+# Project the frozen V1 model and build a Hamiltonian
 
-Run every command from the repository root. Paths are relative to it: programs in `../build/`, data and results in `../work/`. `python3` must have NumPy and SciPy.
+Run from the repository root with Python 3.11+, NumPy and SciPy. Programs live
+in `../build/` and data in `../work/`. Add `--help` to a command to see its
+path overrides.
 
-## 1. Build and Prepare the Model
+## Build and export
 
 ```sh
 make local-rvr
 ```
 
-This produces `../build/local/rvr` and `../build/local/cal_Hsk`.
-
-Skip the following two steps if a compatible exported model and pure H0 background already exist:
-
-```sh
-python3 local_vfunc.py export \
-  --source ../work/frozen_V1/result/final \
-  --code ./4_potential/local \
-  --structure ../work/L02_structure.npz \
-  --scalar-offset-eV=-7.187822007469299 \
-  --output ../work/model/V_func_tmp
-
-python3 local_vfunc.py export-background \
-  --source ../work/DFT_only/primitive.bin \
-  --output ../work/basis/pure_H0.au
-```
-
-The scalar constant above applies to the current frozen V1. Export with the original four-Ni geometry. The structure NPZ contains `cell, positions, species, ni, spins`: geometry in Å, atomic numbers, zero-based Ni indices, and unit spin directions. The background must be a compatible DFT-only `primitive.bin` in the same basis as the projected Wannier functions.
-
-The prediction rule is `N_single_response_to_v_B`: `N0 = sigmoid(Q0)`, `N1 = sigmoid(Q0 + A(N0-N_ref))`, then `p = p0 + K(N1-N_ref)`, with `A = L K` compiled from the normalized coupled maps. Export accepts the original coupled V1 weights or a saved single-response model, without refitting.
-
-Exported packages must declare this `prediction_rule` and contain the complete runtime listed by `local_vfunc.py`. Unsupported or incomplete packages are rejected. Generate a current package from the original V1 weights with `export`; use its matching model-bound RVR and fresh work directories. Checkpoint identities include the packaged runtime.
-
-New exports contain four runtime modules, with bundle loading in `workflow.py`.
-Existing single-response packages with a separate `predict.py` remain readable;
-their loader is still included in runtime validation and checkpoint identities.
-
-## 2. Prepare Projection Inputs
-
-Provide `wan_1 ... wan_30`: little-endian complex128 stream files in Fortran order with shape `(n_translation, n_grid)`, on the same grid as the model. The first line of `weighted_translations.dat` is the translation count; each subsequent line is `Rx Ry Rz weight`.
+If you already have a matching model and pure H0 background, go straight to
+projection. To export the registered frozen V1 weights and their DFT background:
 
 ```sh
-python3 local_vfunc.py prepare-projection \
-  --model ../work/model/V_func_tmp \
-  --wan-dir ../work/wan \
-  --translations ../work/weighted_translations.dat \
-  --background ../work/basis/pure_H0.au \
-  --grid-weight 1 \
-  --kz 0 0.125 0.25 0.375 0.5 0.625 0.75 0.875 \
-  --output ../work/RVR
+python3 local_vfunc.py export --frozen-v1 --scalar-offset-eV=-7.187822007469299
+python3 local_vfunc.py export-background
 ```
 
-`--grid-weight 1` applies to the existing discretely normalized inputs; other sources require their actual integration weight. The program does not automatically truncate Wannier support, add boundary weights, or renormalize. Use a new output directory.
+The frozen export reads `../work/frozen_V1/result/final` and the original
+four-Ni geometry in `../work/L02_structure.npz`. It writes
+`../work/model/V_func_tmp` by default. Use the stated offset only with this
+model and background. For a new fit, follow the [fit export](../4_potential/README.md).
+The structure NPZ holds `cell` and `positions` in Å, `species` as atomic
+numbers, zero-based `ni` indices and unit `spins`.
 
-## 3. Compute, Resume, and Read Outputs
+Export packages the single-response rule `N_single_response_to_v_B` and its
+runtime. It accepts coupled V1 weights or saved single-response weights.
+Background export reads the DFT-only `../work/DFT_only/primitive.bin` and writes
+`../work/basis/pure_H0.au` and its JSON record. Use the same Wannier basis
+throughout.
+
+## Prepare and run the projection
+
+Put `wan_1` through `wan_30` in `../work/wan/`. Each file is a little-endian
+complex128 stream in Fortran order, shaped `(n_translation, n_grid)` on the
+model grid. In `../work/weighted_translations.dat`, put the count on the first
+line and one `Rx Ry Rz weight` row per translation.
 
 ```sh
-../build/local/rvr prepare ../work/RVR/projection.nml
-../build/local/rvr project ../work/RVR/projection.nml
-../build/local/rvr combine ../work/RVR/projection.nml
+python3 local_vfunc.py prepare-projection --grid-weight 1 --kz 0 0.125 0.25 0.375 0.5 0.625 0.75 0.875
+../build/local/rvr prepare
+../build/local/rvr project
+../build/local/rvr combine
 ```
 
-`prepare` creates the shared spatial-field cache; `project` computes orbital/kz shards; `combine` merges them into reusable `B_general`. Shard tasks can be selected using one-based orbital and kz indices:
+Weight 1 is for the discretely normalized inputs. Supply the integration
+weight for your Wannier functions and the kz values you need. Preparation
+creates a new `../work/RVR/` directory and writes `projection.nml`.
+The native stages cache the fields, project the rows and merge them into
+`B_general`. For a different control file, pass its path after the stage name.
+
+To project only orbital 1, or only its third kz point, use one-based indices:
 
 ```sh
-# All kz values for orbital 1
-../build/local/rvr project ../work/RVR/projection.nml 1
-# kz index 3 for orbital 1
-../build/local/rvr project ../work/RVR/projection.nml 1 3
-# Retain intermediate files for debugging
-../build/local/rvr combine ../work/RVR/projection.nml --keep-intermediates
+../build/local/rvr project 1
+../build/local/rvr project 1 3
 ```
 
-Different orbital/kz tasks may run concurrently, with only one writer per file. Combine after all projections finish. Do not use `mpirun` to launch multiple processes writing the same shard.
-
-After interruption, rerun the same commands. Spatial caches are reused after header and mean checks; shards are reused after header/byte-count checks and first/last-block sampling. Missing shards are computed, and unfinished `.partial` files are regenerated from scratch. Format/byte-count errors, nonfinite first/last blocks, or identity mismatches raise errors; move the affected files elsewhere before retrying. If the final file was published but cleanup was interrupted, rerunning `combine` resumes cleanup.
-
-Keep the model, geometry, Wannier functions, translations/weights, and preparation records unchanged during restart. If inputs change, prepare the projection again in a new output directory.
-
-By default, caches and shards are removed only after successful combination; failures retain intermediate files. The final directory contains:
-
-```text
-B_general          # Reusable matrix elements
-PROJECTION.json    # Input provenance and preparation record
-projection.nml     # Projection configuration
-kz.dat             # Projected kz values
-```
-
-`PROJECTION.json` is not a completion marker. Successful combination prints `B_GENERAL_COMPLETE`.
-
-## 4. Reuse Across Supercells and Spin Configurations
-
-For fixed primitive-cell geometry, different L×L×1 supercells and spin textures share the same `B_general`, model package, and `pure_H0.au`, while computing their own Hamiltonians. kx/ky may change; kz must be in the projected list. Changing the model, geometry, or Wannier basis requires reprojection.
+Assign one writer per orbital/kz shard and wait for all shards before combining.
+To keep the caches and shards after a successful merge, use:
 
 ```sh
-python3 local_vfunc.py cal_Hsk \
-  --model ../work/model/V_func_tmp \
-  --structure ../work/L04_structure.npz \
-  --rvr ../work/RVR/B_general \
-  --background ../work/basis/pure_H0.au \
-  --kpoints ../work/kpoints.dat \
-  --binary ../build/local/cal_Hsk \
-  --derivative-sites 1 2 --step 0.001 \
-  --output ../work/H_case
+../build/local/rvr combine --keep-intermediates
 ```
 
-The k-point file starts with the point count, followed by `kx ky kz weight` on each line; weights sum to 1. Derivative sites use native one-based Ni numbering `x*L+y+1` and denote angular derivatives about the global y axis. Omit `--derivative-sites` to compute only H.
+To resume, rerun the interrupted stages with the same inputs. Move a rejected
+shard aside before retrying. Validation samples the first and last shard
+blocks and checks the final header and size. A successful merge prints
+`B_GENERAL_COMPLETE`. Keep `B_general`, `PROJECTION.json`, `projection.nml`
+and `kz.dat` together.
 
-Default outputs are per-k `value.k000001.h`, requested `dsite_XXXX.k000001.h`, and `HAMILTONIAN.json`. Matrices are little-endian complex128 in Fortran order, in eV, with dimension `60L²`; index and k-point information is stored under `native_indices` in the JSON.
+## Build a single Hamiltonian
 
-Add `--components` for H0/Hv/HB/HU components, or `--keep-intermediates` to retain coefficients, native inputs, and diagnostic files. Intermediate files are removed only after all results pass validation; failures retain them. Single-configuration `cal_Hsk` does not automatically resume an existing output directory.
+Reuse the projection for other L×L×1 cells and spin textures with the same
+primitive geometry, model and basis. The kx and ky values may change. Each kz
+must be in the projection.
 
-See the [production usage guide](../7_spin/README.md) for batch energy, torque, and production checkpoints.
+```sh
+python3 local_vfunc.py cal_Hsk --derivative-sites 1 2
+```
 
-Completed `B_general` files receive only header, dimension, geometry, and byte-count checks, without another full scan. First/last-block shard sampling cannot detect all interior-block corruption. Spatial caches are no longer read back in full after writing.
+The command reads `../work/L04_structure.npz` and `../work/kpoints.dat`.
+The k-point file starts with the count, followed by `kx ky kz weight` rows
+whose weights sum to 1. The model directory and native build come from
+`interface` and `native_build` in the [spin config](../examples/7_spin/production.json).
+
+Use a new output directory (default `../work/H_case`). It receives
+`HAMILTONIAN.json`, one `value.k000001.h`-style matrix per k point, and the
+requested derivatives. Matrices are 60L² by 60L² in eV, little-endian complex128
+in Fortran order. Derivative sites use native Ni numbering `x*L+y+1`. The
+default step about the global y axis is 0.001 rad. Omit `--derivative-sites`
+for H alone. Use `--components` for H0/Hv/HB/HU or `--keep-intermediates`
+for native inputs and diagnostics.
+
+See the [spin guide](../7_spin/README.md) for energies, torques and batch runs.

@@ -21,8 +21,8 @@ def put(path, value):
     path.write_text(json.dumps(value, indent=2)+'\n')
 
 
-def call(binary, *args, ok=True):
-    p = subprocess.run([str(binary), *map(str, args)], capture_output=True, text=True,
+def call(binary, *args, ok=True, cwd=None):
+    p = subprocess.run([str(binary), *map(str, args)], capture_output=True, text=True, cwd=cwd,
                        env={'OMP_NUM_THREADS':'1', **os.environ, 'VECLIB_MAXIMUM_THREADS':'1'})
     if (p.returncode == 0) != ok:
         raise AssertionError(p.stdout+p.stderr)
@@ -114,13 +114,19 @@ def run(binary: Path, destination: Path, *, batch_checks: bool=False, shared_cac
         control.write_text("&local_projection\n"+'\n'.join(f" {k}='{v}'," for k,v in dict(
             model_path=model,wan_dir=wan,translations_path=r/'translations.dat',rvr_dir=project,
             kz_path=r/'kz.dat',basis_id=basis_id).items())+"\n nwan=30, grid_weight=1.\n/\n")
+        installed=r/'build/local/rvr'
+        installed.parent.mkdir(parents=True)
+        installed.symlink_to((binary/'rvr').absolute())
+        default_control=r/'work/RVR/projection.nml'
+        default_control.parent.mkdir(parents=True)
+        default_control.symlink_to(control)
         # A stale partial is regenerated; a validated completed file is reused unchanged.
         (project/'spatial_fields.partial').write_bytes(b'interrupted preparation')
-        call(binary/'rvr','prepare',control)
+        call(installed,'prepare',cwd=r)
         cache=project/'spatial_fields';stamp=cache.stat().st_mtime_ns
         assert 'SPATIAL_FIELDS_REUSED' in call(binary/'rvr','prepare',control)
         assert cache.stat().st_mtime_ns==stamp
-        call(binary/'rvr','project',control,1,1)
+        call(installed,'project',1,1,cwd=r)
         first=project/'B_general_1_kz1';stamp=first.stat().st_mtime_ns
         (project/'B_general_1_kz2.partial').write_bytes(b'interrupted row')
         call(binary/'rvr','project',control)
@@ -152,7 +158,7 @@ def run(binary: Path, destination: Path, *, batch_checks: bool=False, shared_cac
         grid_head=struct.unpack_from('<8i',bad,16)
         struct.pack_into('<d',bad,112+8*grid_head[3],float('nan'));cache.write_bytes(bad)
         assert 'SPATIAL_FIELDS_REUSED' in call(binary/'rvr','prepare',control)
-        call(binary/'rvr','combine',control,'--keep-intermediates')
+        call(installed,'combine','--keep-intermediates',cwd=r)
         assert not (project/'B_general.partial').exists()
         reference=(project/'B_general').read_bytes()
         assert cache.is_file() and all(p.is_file() for p in rows)
@@ -164,6 +170,9 @@ def run(binary: Path, destination: Path, *, batch_checks: bool=False, shared_cac
         assert {p.name for p in project.iterdir()}=={'B_general','unrelated.txt'}
         for command in ('prepare','project','combine'):
             assert 'B_GENERAL_REUSED' in call(binary/'rvr',command,control)
+            assert 'B_GENERAL_REUSED' in call(installed,command,cwd=r)
+        (r/'123').symlink_to(control)
+        assert 'B_GENERAL_REUSED' in call((binary/'rvr').absolute(),'project','123',cwd=r)
         assert (project/'B_general').stat().st_mtime_ns==stamp and not cache.exists()
         published=(project/'B_general').read_bytes()
         bad=bytearray(published);bad[48:112]=b'x'*64;(project/'B_general').write_bytes(bad)
