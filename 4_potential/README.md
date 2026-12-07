@@ -1,14 +1,15 @@
 # Run SCF preparation, label extraction and fitting
 
-Use an existing Python 3.11+ environment with NumPy/SciPy and the configured QE 7.6 build used for SCF. Keep inputs, pseudopotentials, builds and results outside the repository; use new output directories.
+Run from the repository root. Use Python 3.11+ with NumPy/SciPy and the QE 7.6
+build used for SCF. Results go to `../work/`; use new output directories.
 
 ```sh
-PY=/absolute/existing/python
-REPO=/absolute/ansatz-U
-WORK=/absolute/external/work
-QE=/absolute/qe-7.6
-BASE_SCF=/absolute/base/scf.in
-PSEUDO=/absolute/pseudopotentials
+PY=python3
+REPO=.                       # repository root
+WORK=../work                   # results
+QE=../qe-7.6                 # QE 7.6 next to the repository
+BASE_SCF=../work/base/scf.in    # your base SCF input
+PSEUDO=../work/pseudo           # pseudopotentials
 PREFIX=your_scf_prefix
 mkdir -p "$WORK"
 ```
@@ -26,7 +27,8 @@ Set `PREFIX` to the prefix in `BASE_SCF`. The supported labels are the registere
 Run each generated `scf.in` from its own case directory using your usual QE job/launcher. For one single-process case:
 
 ```sh
-(cd "$WORK/cases/fm" && "$QE/bin/pw.x" -in scf.in > scf.out)
+PW="$PWD/$QE/bin/pw.x"
+(cd "$WORK/cases/fm" && "$PW" -in scf.in > scf.out)
 ```
 
 Repeat for the other cases. Continue only with successfully converged SCFs and preserve each complete `scf.out` and `tmp/$PREFIX.save` directory.
@@ -34,8 +36,8 @@ Repeat for the other cases. Continue only with successfully converged SCFs and p
 ## 2. Build the label exporter
 
 ```sh
-make -C "$QE/PP/src" -f "$REPO/4_potential/Makefile.labels" \
-  BUILD="$WORK/label-build"
+make -C "$QE/PP/src" -f "$PWD/4_potential/Makefile.labels" \
+  BUILD="$PWD/$WORK/label-build"
 ```
 
 The QE libraries must already be built with the project's magnetic modifications. Extraction runs on one MPI rank and does not need wavefunctions.
@@ -49,7 +51,7 @@ CASE=fm
 "$PY" "$REPO/4_potential/extract_labels.py" \
   --save "$WORK/cases/$CASE/tmp/$PREFIX.save" \
   --scf-output "$WORK/cases/$CASE/scf.out" \
-  --executable "$WORK/label-build/export_labels.x" \
+  --executable "$WORK/label-../build/export_labels.x" \
   --output "$WORK/labels/$CASE"
 ```
 

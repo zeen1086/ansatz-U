@@ -10,6 +10,21 @@ from scipy.special import erfc
 SOURCE = Path(__file__).resolve().parents[1]
 CONFIG_PATH = Path(os.environ.get('ANSATZ_RUN_CONFIG', SOURCE/'examples/7_spin/production.json')).resolve()
 CONFIG = json.loads(CONFIG_PATH.read_text())
+
+
+def _from_repo(value: str) -> str:
+    """Relative paths in the run configuration are relative to the repository root."""
+    return os.path.normpath(SOURCE / value)
+
+
+for _key in ('input_root', 'interface', 'native_build', 'references', 'work', 'spin_work'):
+    CONFIG[_key] = _from_repo(CONFIG[_key])
+if '/' in CONFIG['python']:
+    CONFIG['python'] = _from_repo(CONFIG['python'])
+for _key in ('work', 'reference_run', 'pseudo_dir', 'native_binary', 'shared_work'):
+    if _key in CONFIG.get('complete_energy', {}):
+        CONFIG['complete_energy'][_key] = _from_repo(CONFIG['complete_energy'][_key])
+CONFIG['rvr_slices'] = {z: _from_repo(p) for z, p in CONFIG.get('rvr_slices', {}).items()}
 ROOT = Path(CONFIG['input_root'])
 INTERFACE = Path(CONFIG['interface'])
 BUILD = Path(CONFIG['native_build'])

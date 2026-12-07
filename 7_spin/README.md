@@ -1,17 +1,19 @@
 # Run Hamiltonian, energy and torque calculations
 
-Run from the repository root with an existing Python 3.11+ environment containing NumPy/SciPy. These commands use the registered LaNiO₂ V1 inputs. Supply the model, RVR and background prepared in [6_RVR](../6_RVR/README.md). Keep data and outputs outside the repository.
+Run from the repository root with an existing Python 3.11+ environment containing NumPy/SciPy. These commands use the registered LaNiO₂ V1 inputs. Supply the model, RVR and background prepared in [6_RVR](../6_RVR/README.md). Paths are relative to the repository root: programs in `../build/`, data and results in `../work/`.
 
 ## 1. Build and configure
 
 ```sh
-export ANSATZ_PYTHON=/absolute/existing/python
-make local-rvr BUILD=/absolute/build
-cp examples/7_spin/production.json /absolute/run/production.json
-export ANSATZ_RUN_CONFIG=/absolute/run/production.json
+export ANSATZ_PYTHON=python3
+make local-rvr
+mkdir -p ../work/run
+cp examples/7_spin/production.json ../work/run/production.json
+export ANSATZ_RUN_CONFIG=../work/run/production.json
 ```
 
-Create the external run directory first. Edit the copied configuration:
+Edit the copied configuration. Relative paths in it are relative to the
+repository root; the defaults put everything under `../work/` and `../build/`:
 
 | Setting | Required value/data |
 |---|---|
@@ -32,10 +34,10 @@ Use matching geometry, basis, Ueff and scalar-energy gauge throughout. Band free
 
 ```sh
 "$ANSATZ_PYTHON" local_vfunc.py cal_Hsk \
-  --model /absolute/model/V_func_tmp --structure /absolute/L04_structure.npz \
-  --rvr /absolute/RVR/B_general --background /absolute/basis/pure_H0.au \
-  --kpoints /absolute/kpoints.dat --binary /absolute/build/local/cal_Hsk \
-  --output /absolute/new/H_case
+  --model ../work/model/V_func_tmp --structure ../work/L04_structure.npz \
+  --rvr ../work/RVR/B_general --background ../work/basis/pure_H0.au \
+  --kpoints ../work/kpoints.dat --binary ../build/local/cal_Hsk \
+  --output ../work/H_case
 ```
 
 The output directory must be new. Outputs are per-k Hamiltonians and `HAMILTONIAN.json`. Add `--derivative-sites 1 2 --step 0.001` for derivatives.
@@ -54,12 +56,12 @@ Results are under `spin_work/J/`; each case's `TORQUE.json` contains `F_eV` and 
 For separate kz workers, use a [task list](../examples/7_spin/batch_tasks.json). Each command below is a stage, not one unattended sequence:
 
 ```sh
-"$ANSATZ_PYTHON" 7_spin/kz_production.py stage --z 0 --rvr /local/z0.bin
-"$ANSATZ_PYTHON" 7_spin/kz_production.py prepare --z 0 --rvr /local/z0.bin --tasks /absolute/tasks.json
-"$ANSATZ_PYTHON" 7_spin/kz_production.py spectrum --z 0 --rvr /local/z0.bin --tasks /absolute/tasks.json
-"$ANSATZ_PYTHON" 7_spin/kz_production.py spectrum-finish --z 0 --rvr /local/z0.bin --tasks /absolute/tasks.json
-"$ANSATZ_PYTHON" 7_spin/kz_production.py torque --z 0 --rvr /local/z0.bin --tasks /absolute/tasks.json
-"$ANSATZ_PYTHON" 7_spin/kz_production.py torque-finish --z 0 --rvr /local/z0.bin --tasks /absolute/tasks.json
+"$ANSATZ_PYTHON" 7_spin/kz_production.py stage --z 0 --rvr ../work/rvr_slices/z0.bin
+"$ANSATZ_PYTHON" 7_spin/kz_production.py prepare --z 0 --rvr ../work/rvr_slices/z0.bin --tasks ../work/tasks.json
+"$ANSATZ_PYTHON" 7_spin/kz_production.py spectrum --z 0 --rvr ../work/rvr_slices/z0.bin --tasks ../work/tasks.json
+"$ANSATZ_PYTHON" 7_spin/kz_production.py spectrum-finish --z 0 --rvr ../work/rvr_slices/z0.bin --tasks ../work/tasks.json
+"$ANSATZ_PYTHON" 7_spin/kz_production.py torque --z 0 --rvr ../work/rvr_slices/z0.bin --tasks ../work/tasks.json
+"$ANSATZ_PYTHON" 7_spin/kz_production.py torque-finish --z 0 --rvr ../work/rvr_slices/z0.bin --tasks ../work/tasks.json
 ```
 
 Run `stage`, `spectrum` and `torque` for each z=0..7, with a separate slice path per worker. Run `prepare` once first. Run `spectrum-finish` once after all spectra finish, then the torque workers, then `torque-finish` once. These commands do not submit jobs.
@@ -69,12 +71,12 @@ Run `stage`, `spectrum` and `torque` for each z=0..7, with a separate slice path
 Build the QE adapter against the existing matching QE 7.6 libraries:
 
 ```sh
-mkdir -p /absolute/qe_adapter_build
-make -C /absolute/qe/PP/src -f /absolute/repo/7_spin/Makefile.native \
-  TASK_DIR=/absolute/qe_adapter_build native
+mkdir -p ../build/qe_adapter
+make -C ../qe-7.6/PP/src -f "$PWD/7_spin/Makefile.native" \
+  TASK_DIR="$PWD/build/qe_adapter" native
 ```
 
-This recipe uses Intel compiler flags; use the matching QE `make.inc` and libraries. Set `complete_energy.native_binary` to the resulting `native_large.x`.
+This recipe uses Intel compiler flags; use the matching QE `make.inc` and libraries. This writes `../build/qe_adapter/native_large.x`, the default `complete_energy.native_binary`.
 
 Start eight concurrent workers, indexed 0..7, with the same configuration and run ID. Generate the ID once in the shared launcher and pass it to every worker:
 

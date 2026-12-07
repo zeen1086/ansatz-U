@@ -1,29 +1,29 @@
 # V1 RVR Usage Guide
 
-Run the following commands from the repository root. Replace example absolute paths with real paths; `ANSATZ_PYTHON` must point to an existing Python environment with NumPy and SciPy. Keep models, builds, and calculation outputs outside the repository.
+Run every command from the repository root. Paths are relative to it: programs in `../build/`, data and results in `../work/`. `ANSATZ_PYTHON` is a Python with NumPy and SciPy.
 
 ## 1. Build and Prepare the Model
 
 ```sh
-export ANSATZ_PYTHON=/absolute/existing/python
-make local-rvr BUILD=/absolute/build
+export ANSATZ_PYTHON=python3
+make local-rvr
 ```
 
-This produces `/absolute/build/local/rvr` and `/absolute/build/local/cal_Hsk`.
+This produces `../build/local/rvr` and `../build/local/cal_Hsk`.
 
 Skip the following two steps if a compatible exported model and pure H0 background already exist:
 
 ```sh
 "$ANSATZ_PYTHON" local_vfunc.py export \
-  --source /absolute/frozen_V1/result/final \
+  --source ../work/frozen_V1/result/final \
   --code ./4_potential/local \
-  --structure /absolute/L02_structure.npz \
+  --structure ../work/L02_structure.npz \
   --scalar-offset-eV=-7.187822007469299 \
-  --output /absolute/model/V_func_tmp
+  --output ../work/model/V_func_tmp
 
 "$ANSATZ_PYTHON" local_vfunc.py export-background \
-  --source /absolute/DFT_only/primitive.bin \
-  --output /absolute/basis/pure_H0.au
+  --source ../work/DFT_only/primitive.bin \
+  --output ../work/basis/pure_H0.au
 ```
 
 The scalar constant above applies to the current frozen V1. Export with the original four-Ni geometry. The structure NPZ contains `cell, positions, species, ni, spins`: geometry in Å, atomic numbers, zero-based Ni indices, and unit spin directions. The background must be a compatible DFT-only `primitive.bin` in the same basis as the projected Wannier functions.
@@ -42,13 +42,13 @@ Provide `wan_1 ... wan_30`: little-endian complex128 stream files in Fortran ord
 
 ```sh
 "$ANSATZ_PYTHON" local_vfunc.py prepare-projection \
-  --model /absolute/model/V_func_tmp \
-  --wan-dir /absolute/wan \
-  --translations /absolute/weighted_translations.dat \
-  --background /absolute/basis/pure_H0.au \
+  --model ../work/model/V_func_tmp \
+  --wan-dir ../work/wan \
+  --translations ../work/weighted_translations.dat \
+  --background ../work/basis/pure_H0.au \
   --grid-weight 1 \
   --kz 0 0.125 0.25 0.375 0.5 0.625 0.75 0.875 \
-  --output /absolute/RVR
+  --output ../work/RVR
 ```
 
 `--grid-weight 1` applies to the existing discretely normalized inputs; other sources require their actual integration weight. The program does not automatically truncate Wannier support, add boundary weights, or renormalize. Use a new output directory.
@@ -56,20 +56,20 @@ Provide `wan_1 ... wan_30`: little-endian complex128 stream files in Fortran ord
 ## 3. Compute, Resume, and Read Outputs
 
 ```sh
-/absolute/build/local/rvr prepare /absolute/RVR/projection.nml
-/absolute/build/local/rvr project /absolute/RVR/projection.nml
-/absolute/build/local/rvr combine /absolute/RVR/projection.nml
+../build/local/rvr prepare ../work/RVR/projection.nml
+../build/local/rvr project ../work/RVR/projection.nml
+../build/local/rvr combine ../work/RVR/projection.nml
 ```
 
 `prepare` creates the shared spatial-field cache; `project` computes orbital/kz shards; `combine` merges them into reusable `B_general`. Shard tasks can be selected using one-based orbital and kz indices:
 
 ```sh
 # All kz values for orbital 1
-/absolute/build/local/rvr project /absolute/RVR/projection.nml 1
+../build/local/rvr project ../work/RVR/projection.nml 1
 # kz index 3 for orbital 1
-/absolute/build/local/rvr project /absolute/RVR/projection.nml 1 3
+../build/local/rvr project ../work/RVR/projection.nml 1 3
 # Retain intermediate files for debugging
-/absolute/build/local/rvr combine /absolute/RVR/projection.nml --keep-intermediates
+../build/local/rvr combine ../work/RVR/projection.nml --keep-intermediates
 ```
 
 Different orbital/kz tasks may run concurrently, with only one writer per file. Combine after all projections finish. Do not use `mpirun` to launch multiple processes writing the same shard.
@@ -95,14 +95,14 @@ For fixed primitive-cell geometry, different L×L×1 supercells and spin texture
 
 ```sh
 "$ANSATZ_PYTHON" local_vfunc.py cal_Hsk \
-  --model /absolute/model/V_func_tmp \
-  --structure /absolute/L04_structure.npz \
-  --rvr /absolute/RVR/B_general \
-  --background /absolute/basis/pure_H0.au \
-  --kpoints /absolute/kpoints.dat \
-  --binary /absolute/build/local/cal_Hsk \
+  --model ../work/model/V_func_tmp \
+  --structure ../work/L04_structure.npz \
+  --rvr ../work/RVR/B_general \
+  --background ../work/basis/pure_H0.au \
+  --kpoints ../work/kpoints.dat \
+  --binary ../build/local/cal_Hsk \
   --derivative-sites 1 2 --step 0.001 \
-  --output /absolute/H_case
+  --output ../work/H_case
 ```
 
 The k-point file starts with the point count, followed by `kx ky kz weight` on each line; weights sum to 1. Derivative sites use native one-based Ni numbering `x*L+y+1` and denote angular derivatives about the global y axis. Omit `--derivative-sites` to compute only H.

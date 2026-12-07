@@ -1,5 +1,6 @@
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-BUILD ?= /tmp/lanio2_ansatzU_build
+BUILD ?= ../build
+override BUILD := $(abspath $(BUILD))
 FC = gfortran
 FFLAGS ?= -O2 -g -fcheck=bounds -ffree-line-length-none
 UNAME := $(shell uname -s)

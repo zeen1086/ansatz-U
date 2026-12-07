@@ -1,23 +1,23 @@
 {
-  "python": "/absolute/existing/python",
-  "input_root": "/absolute/repo/7_spin/spins",
-  "interface": "/absolute/repo/7_spin/shared/model",
-  "native_build": "/absolute/build",
-  "references": "/absolute/repo/7_spin/shared/wannier/references",
-  "work": "/absolute/repo/7_spin/shared",
+  "python": "python3",
+  "input_root": "../work/spins",
+  "interface": "../work/model",
+  "native_build": "../build",
+  "references": "../work/wannier/references",
+  "work": "../work/shared",
   "model_id": "0000000000000000000000000000000000000000000000000000000000000000",
   "rvr_slices": {},
   "complete_energy": {
-    "work": "/absolute/repo/7_spin/spins/complete_energy",
-    "reference_run": "/absolute/repo/7_spin/shared/complete_reference",
-    "pseudo_dir": "/absolute/repo/7_spin/shared/pseudopotentials",
-    "native_binary": "/absolute/qe_adapter_build/native_large.x",
+    "work": "../work/spins/complete_energy",
+    "reference_run": "../work/shared/complete_reference",
+    "pseudo_dir": "../work/pseudo",
+    "native_binary": "../build/qe_adapter/native_large.x",
     "sizes": [
       4,
       6
     ],
     "reuse_cases": {},
-    "shared_work": "/absolute/repo/7_spin/shared/complete_energy"
+    "shared_work": "../work/shared/complete_energy"
   },
-  "spin_work": "/absolute/repo/7_spin/spins"
+  "spin_work": "../work/spins"
 }
