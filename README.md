@@ -15,7 +15,6 @@ Use an existing Python 3.11+ environment with NumPy/SciPy, gfortran and
 BLAS/LAPACK (Accelerate on macOS). For DFT, build QE 7.6 using [0_QE](0_QE/README.md).
 
 ```sh
-export ANSATZ_PYTHON=python3
 make
 ```
 
@@ -27,11 +26,11 @@ Set the structure, pseudopotential paths and numerical settings in the input
 templates and `parameter`, then generate the inputs:
 
 ```sh
-"$ANSATZ_PYTHON" tools/configure.py --output-dir ../work/case
+python3 tools/configure.py --output-dir ../work/case
 ```
 
 For preparation executables, build with `tools/build.py SOURCE` and run with
-`tools/build.py run [--mpi N] SOURCE [arguments]`, using the same Python interpreter.
+`tools/build.py run [--mpi N] SOURCE [arguments]`, using `python3`.
 
 ## 3. Run the workflow
 
@@ -45,7 +44,7 @@ For preparation executables, build with `tools/build.py SOURCE` and run with
 ## Check the installation
 
 ```sh
-"$ANSATZ_PYTHON" -B tests/check.py
+python3 -B tests/check.py
 ```
 
 Test coverage and numerical limits: [validation](docs/VALIDATION.md).

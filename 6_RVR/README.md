@@ -1,11 +1,10 @@
 # V1 RVR Usage Guide
 
-Run every command from the repository root. Paths are relative to it: programs in `../build/`, data and results in `../work/`. `ANSATZ_PYTHON` is a Python with NumPy and SciPy.
+Run every command from the repository root. Paths are relative to it: programs in `../build/`, data and results in `../work/`. `python3` must have NumPy and SciPy.
 
 ## 1. Build and Prepare the Model
 
 ```sh
-export ANSATZ_PYTHON=python3
 make local-rvr
 ```
 
@@ -14,14 +13,14 @@ This produces `../build/local/rvr` and `../build/local/cal_Hsk`.
 Skip the following two steps if a compatible exported model and pure H0 background already exist:
 
 ```sh
-"$ANSATZ_PYTHON" local_vfunc.py export \
+python3 local_vfunc.py export \
   --source ../work/frozen_V1/result/final \
   --code ./4_potential/local \
   --structure ../work/L02_structure.npz \
   --scalar-offset-eV=-7.187822007469299 \
   --output ../work/model/V_func_tmp
 
-"$ANSATZ_PYTHON" local_vfunc.py export-background \
+python3 local_vfunc.py export-background \
   --source ../work/DFT_only/primitive.bin \
   --output ../work/basis/pure_H0.au
 ```
@@ -41,7 +40,7 @@ their loader is still included in runtime validation and checkpoint identities.
 Provide `wan_1 ... wan_30`: little-endian complex128 stream files in Fortran order with shape `(n_translation, n_grid)`, on the same grid as the model. The first line of `weighted_translations.dat` is the translation count; each subsequent line is `Rx Ry Rz weight`.
 
 ```sh
-"$ANSATZ_PYTHON" local_vfunc.py prepare-projection \
+python3 local_vfunc.py prepare-projection \
   --model ../work/model/V_func_tmp \
   --wan-dir ../work/wan \
   --translations ../work/weighted_translations.dat \
@@ -94,7 +93,7 @@ kz.dat             # Projected kz values
 For fixed primitive-cell geometry, different L×L×1 supercells and spin textures share the same `B_general`, model package, and `pure_H0.au`, while computing their own Hamiltonians. kx/ky may change; kz must be in the projected list. Changing the model, geometry, or Wannier basis requires reprojection.
 
 ```sh
-"$ANSATZ_PYTHON" local_vfunc.py cal_Hsk \
+python3 local_vfunc.py cal_Hsk \
   --model ../work/model/V_func_tmp \
   --structure ../work/L04_structure.npz \
   --rvr ../work/RVR/B_general \

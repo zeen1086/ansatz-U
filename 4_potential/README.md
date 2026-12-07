@@ -1,86 +1,89 @@
 # Run SCF preparation, label extraction and fitting
 
-Run from the repository root. Use Python 3.11+ with NumPy/SciPy and the QE 7.6
-build used for SCF. Results go to `../work/`; use new output directories.
+Run every command from the repository root. Paths are relative to it:
 
-```sh
-PY=python3
-REPO=.                       # repository root
-WORK=../work                   # results
-QE=../qe-7.6                 # QE 7.6 next to the repository
-BASE_SCF=../work/base/scf.in    # your base SCF input
-PSEUDO=../work/pseudo           # pseudopotentials
-PREFIX=your_scf_prefix
-mkdir -p "$WORK"
+```text
+../work/base/scf.in   your base SCF input
+../work/pseudo/       pseudopotentials
+../qe-7.6/            QE 7.6, built with the project's magnetic modifications
+../work/...           everything this page writes
 ```
 
-Set `PREFIX` to the prefix in `BASE_SCF`. The supported labels are the registered four-Ni, noncollinear, no-SOC PBE LaNiO₂ cell with ortho-atomic U=1 eV.
+Use Python 3.11+ with NumPy/SciPy. The supported labels are the registered
+four-Ni, noncollinear, no-SOC PBE LaNiO₂ cell with ortho-atomic U=1 eV.
 
 ## 1. Generate and run magnetic SCFs
 
 ```sh
-"$PY" "$REPO/4_potential/generate_configs.py" \
-  --scf "$BASE_SCF" --pseudo-dir "$PSEUDO" --seed 0 \
-  --output "$WORK/cases"
+python3 4_potential/generate_configs.py \
+  --scf ../work/base/scf.in --pseudo-dir ../work/pseudo --seed 0 \
+  --output ../work/cases
 ```
 
-Run each generated `scf.in` from its own case directory using your usual QE job/launcher. For one single-process case:
+Run each generated `scf.in` in its own case directory with your usual QE
+launcher. For one single-process case, `fm`:
 
 ```sh
-PW="$PWD/$QE/bin/pw.x"
-(cd "$WORK/cases/fm" && "$PW" -in scf.in > scf.out)
+(cd ../work/cases/fm && ../../../qe-7.6/bin/pw.x -in scf.in > scf.out)
 ```
 
-Repeat for the other cases. Continue only with successfully converged SCFs and preserve each complete `scf.out` and `tmp/$PREFIX.save` directory.
+Repeat for the other cases in `../work/cases/`. Continue only with converged
+SCFs; keep each complete `scf.out` and the `tmp/*.save` directory.
 
 ## 2. Build the label exporter
 
 ```sh
-make -C "$QE/PP/src" -f "$PWD/4_potential/Makefile.labels" \
-  BUILD="$PWD/$WORK/label-build"
+make -C ../qe-7.6/PP/src -f "$PWD/4_potential/Makefile.labels" \
+  BUILD="$PWD/../work/label-build"
 ```
 
-The QE libraries must already be built with the project's magnetic modifications. Extraction runs on one MPI rank and does not need wavefunctions.
+`make -C` changes directory, so these two paths are written from the current
+directory. Extraction runs on one MPI rank and does not need wavefunctions.
 
 ## 3. Extract each converged case
 
-The save must contain `data-file-schema.xml`, `charge-density.dat` and `occup.txt`; the original complete SCF log is also required.
+The save directory must contain `data-file-schema.xml`, `charge-density.dat`
+and `occup.txt`. For case `fm`:
 
 ```sh
-CASE=fm
-"$PY" "$REPO/4_potential/extract_labels.py" \
-  --save "$WORK/cases/$CASE/tmp/$PREFIX.save" \
-  --scf-output "$WORK/cases/$CASE/scf.out" \
-  --executable "$WORK/label-../build/export_labels.x" \
-  --output "$WORK/labels/$CASE"
+python3 4_potential/extract_labels.py \
+  --save ../work/cases/fm/tmp/*.save \
+  --scf-output ../work/cases/fm/scf.out \
+  --executable ../work/label-build/export_labels.x \
+  --output ../work/labels/fm
 ```
 
-Repeat with each converged case name, from an environment where the QE executable and its libraries can run.
+Repeat for every converged case, replacing `fm` with the case name.
 
 ## 4. Fit
 
 ```sh
-cp "$REPO/4_potential/fit.toml" "$WORK/fit.toml"
+cp 4_potential/fit.toml ../work/fit.toml
 ```
 
-Edit `[data].labels` to list the extracted label directories and set one positive `[data].weights` entry per case. Review the remaining fit settings, then run:
+In `../work/fit.toml`, list the label directories under `[data].labels` and give
+one positive `[data].weights` entry per case. Then run:
 
 ```sh
-"$PY" "$REPO/4_potential/fit.py" \
-  --config "$WORK/fit.toml" --output "$WORK/fit"
+python3 4_potential/fit.py --config ../work/fit.toml --output ../work/fit
 ```
 
-For continuation, repeat the command with `--resume`; labels, settings and code must be unchanged. Inspect `RESULT.json`: exit code 2 means the optimizer did not report success.
+To continue an interrupted fit, rerun with `--resume`; labels, settings and code
+must be unchanged. Exit code 2 means the optimizer did not report success; see
+`../work/fit/RESULT.json`.
 
 ## 5. Export the fitted model
 
+`../work/fit/RESULT.json` names the fitted model directory under `"bundle"`,
+for example `../work/fit/model_000123`. Use that directory in both places:
+
 ```sh
-BUNDLE=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["bundle"])' "$WORK/fit/RESULT.json")
-SCALAR_OFFSET_EV=0
-"$PY" "$REPO/local_vfunc.py" export \
-  --source "$BUNDLE" --code "$REPO/4_potential/local" \
-  --structure "$BUNDLE/structure.npz" \
-  --scalar-offset-eV "$SCALAR_OFFSET_EV" --output "$WORK/model"
+python3 local_vfunc.py export \
+  --source ../work/fit/model_000123 --code 4_potential/local \
+  --structure ../work/fit/model_000123/structure.npz \
+  --scalar-offset-eV 0 --output ../work/model
 ```
 
-Zero offset retains the fitted mean-zero scalar gauge. Before combining with an absolute-energy background, set `SCALAR_OFFSET_EV` to the physically matched offset; the fit does not determine it.
+Offset 0 keeps the fitted mean-zero scalar gauge. Before combining with an
+absolute-energy background, use the physically matched offset instead; the fit
+does not determine it.
