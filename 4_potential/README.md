@@ -1,89 +1,62 @@
-# Run SCF preparation, label extraction and fitting
+# Prepare SCFs, extract labels and fit a model
 
-Run every command from the repository root. Paths are relative to it:
+Run these commands from the repository root with Python 3.11+, NumPy and SciPy.
+Each command's `--help` shows the options for overriding its paths.
+The workflow uses the four-Ni, noncollinear, no-SOC PBE LaNiO₂ cell with
+ortho-atomic U = 1 eV and the project's modified QE 7.6 in `../qe-7.6/`.
 
-```text
-../work/base/scf.in   your base SCF input
-../work/pseudo/       pseudopotentials
-../qe-7.6/            QE 7.6, built with the project's magnetic modifications
-../work/...           everything this page writes
-```
+## Generate and run the cases
 
-Use Python 3.11+ with NumPy/SciPy. The supported labels are the registered
-four-Ni, noncollinear, no-SOC PBE LaNiO₂ cell with ortho-atomic U=1 eV.
-
-## 1. Generate and run magnetic SCFs
+Put the base input in `../work/base/scf.in`. Put pseudopotentials in
+`../work/pseudo/` or set `pseudo_dir` in the base input if that directory is absent.
 
 ```sh
-python3 4_potential/generate_configs.py \
-  --scf ../work/base/scf.in --pseudo-dir ../work/pseudo --seed 0 \
-  --output ../work/cases
+python3 4_potential/generate_configs.py
 ```
 
-Run each generated `scf.in` in its own case directory with your usual QE
-launcher. For one single-process case, `fm`:
+Run each generated input in its case directory. For example, to run `fm`:
 
 ```sh
 (cd ../work/cases/fm && ../../../qe-7.6/bin/pw.x -in scf.in > scf.out)
 ```
 
-Repeat for the other cases in `../work/cases/`. Continue only with converged
-SCFs; keep each complete `scf.out` and the `tmp/*.save` directory.
+Keep the complete `scf.out` and one `tmp/*.save` directory per case, including
+`data-file-schema.xml`, `charge-density.dat` and `occup.txt`.
 
-## 2. Build the label exporter
+## Build the exporter and extract labels
 
 ```sh
 make -C ../qe-7.6/PP/src -f "$PWD/4_potential/Makefile.labels" \
   BUILD="$PWD/../work/label-build"
 ```
 
-`make -C` changes directory, so these two paths are written from the current
-directory. Extraction runs on one MPI rank and does not need wavefunctions.
-
-## 3. Extract each converged case
-
-The save directory must contain `data-file-schema.xml`, `charge-density.dat`
-and `occup.txt`. For case `fm`:
+Extract a named case into `../work/labels/fm`:
 
 ```sh
-python3 4_potential/extract_labels.py \
-  --save ../work/cases/fm/tmp/*.save \
-  --scf-output ../work/cases/fm/scf.out \
-  --executable ../work/label-build/export_labels.x \
-  --output ../work/labels/fm
+python3 4_potential/extract_labels.py fm
 ```
 
-Repeat for every converged case, replacing `fm` with the case name.
-
-## 4. Fit
+Or extract all converged cases that have no labels yet:
 
 ```sh
-cp 4_potential/fit.toml ../work/fit.toml
+python3 4_potential/extract_labels.py --all
 ```
 
-In `../work/fit.toml`, list the label directories under `[data].labels` and give
-one positive `[data].weights` entry per case. Then run:
+## Fit and export
 
 ```sh
-python3 4_potential/fit.py --config ../work/fit.toml --output ../work/fit
+python3 4_potential/fit.py
 ```
 
-To continue an interrupted fit, rerun with `--resume`; labels, settings and code
-must be unchanged. Exit code 2 means the optimizer did not report success; see
-`../work/fit/RESULT.json`.
-
-## 5. Export the fitted model
-
-`../work/fit/RESULT.json` names the fitted model directory under `"bundle"`,
-for example `../work/fit/model_000123`. Use that directory in both places:
+If `../work/fit.toml` is missing, the command creates it and exits with code 1.
+Edit `[data].labels` and set one positive `[data].weights` entry per case, then
+rerun. Use `--resume` for an interrupted fit with the same labels, settings and
+code. Exit code 2 means the optimizer reported failure. See `../work/fit/RESULT.json`.
 
 ```sh
-python3 local_vfunc.py export \
-  --source ../work/fit/model_000123 --code 4_potential/local \
-  --structure ../work/fit/model_000123/structure.npz \
-  --scalar-offset-eV 0 --output ../work/model
+python3 local_vfunc.py export
 ```
 
-Offset 0 keeps the fitted mean-zero scalar gauge. Before combining with an
-absolute-energy background, use the physically matched offset instead; the fit
-does not determine it.
+Export reads the bundle named in `RESULT.json` and writes `../work/model`.
+The default 0 eV scalar offset keeps the fitted cell mean at zero. An
+absolute-energy background needs a physically matched offset.

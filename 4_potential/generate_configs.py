@@ -6,6 +6,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
@@ -395,10 +396,13 @@ def generate(scf: Path, output: Path, pseudo_dir: Path | None = None, cases: lis
 
 
 if __name__ == '__main__':
+    work = Path(os.path.normpath(Path(__file__).resolve().parents[1] / '../work'))
+    pseudo = work/'pseudo'
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--scf', required=True, type=Path, help='preceding primitive or four-Ni SCF input')
-    parser.add_argument('--output', required=True, type=Path, help='new directory for generated inputs')
-    parser.add_argument('--pseudo-dir', type=Path, help='external pseudopotentials; default: pseudo_dir relative to the base SCF input')
+    parser.add_argument('--scf', type=Path, default=work/'base/scf.in', help='base SCF input (default: ../work/base/scf.in)')
+    parser.add_argument('--output', type=Path, default=work/'cases', help='new directory for generated inputs (default: ../work/cases)')
+    parser.add_argument('--pseudo-dir', type=Path, default=pseudo if pseudo.is_dir() else None,
+                        help='pseudopotentials (default: ../work/pseudo if present, then pseudo_dir from the base input)')
     parser.add_argument('--seed', type=int, default=0, help='nonnegative random seed (default: 0)')
     parser.add_argument('--cases', nargs='+', choices=list(configurations()), help='default: all 26 configurations')
     args = parser.parse_args()

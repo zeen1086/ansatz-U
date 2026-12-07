@@ -7,6 +7,7 @@ import uuid
 import importlib
 from itertools import product
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -429,9 +430,12 @@ def hamiltonian(args) -> dict:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest='command', required=True)
     e = sub.add_parser('export')
-    for name in ('source','code','structure','output'):
-        e.add_argument('--'+name, type=Path, required=True)
-    e.add_argument('--scalar-offset-eV', type=float, required=True)
+    work = Path(os.path.normpath(Path(__file__).resolve().parent / '../work'))
+    e.add_argument('--source', type=Path, help='Fitted bundle (default: bundle from ../work/fit/RESULT.json)')
+    e.add_argument('--structure', type=Path, help='Export geometry (default: <source>/structure.npz)')
+    e.add_argument('--code', type=Path, default=LOCAL_CODE, help='Runtime code (default: 4_potential/local)')
+    e.add_argument('--output', type=Path, default=work/'model', help='New model directory (default: ../work/model)')
+    e.add_argument('--scalar-offset-eV', type=float, default=0.0, help='Fixed scalar energy offset in eV (default: 0)')
     v = sub.add_parser('verify'); v.add_argument('model', type=Path)
     b = sub.add_parser('export-background')
     b.add_argument('--source', type=Path, required=True); b.add_argument('--output', type=Path, required=True)
@@ -455,6 +459,15 @@ def main() -> None:
             a.add_argument('--components', action='store_true')
     args = p.parse_args()
     if args.command == 'export':
+        if args.source is None:
+            record = work/'fit/RESULT.json'
+            try:
+                bundle = json.loads(record.read_text())['bundle']
+            except (FileNotFoundError, KeyError, ValueError, TypeError) as exc:
+                e.error(f'Cannot read bundle from {record}: {exc}')
+            args.source = Path(os.path.normpath(record.parent / bundle))
+        if args.structure is None:
+            args.structure = args.source/'structure.npz'
         result = export(args.source, args.code, args.structure, args.output, args.scalar_offset_eV)
     elif args.command == 'verify':
         result = dict(status='VERIFIED', model_id=verify(args.model)['model_id'])

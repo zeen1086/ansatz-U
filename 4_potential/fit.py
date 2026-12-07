@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -300,11 +301,19 @@ def train(config_path: Path, output: Path, resume: bool = False) -> dict:
 
 
 def main() -> None:
+    work = Path(os.path.normpath(HERE.parent / '../work'))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--config', type=Path, help='Fit configuration (default: ../work/fit.toml)')
+    parser.add_argument('--output', type=Path, default=work/'fit', help='Fit directory (default: ../work/fit)')
     parser.add_argument('--resume', action='store_true', help='Restart parameters with identical labels/settings/code')
     args = parser.parse_args()
+    if args.config is None:
+        args.config = work/'fit.toml'
+        if not args.config.exists():
+            work.mkdir(parents=True, exist_ok=True)
+            with args.config.open('xb') as stream:
+                stream.write((HERE/'fit.toml').read_bytes())
+            parser.exit(1, f'Created {args.config}. Edit [data].labels and [data].weights, then rerun.\n')
     report = train(args.config, args.output, args.resume)
     print(json.dumps(report, indent=2))
     if not report['optimizer_success']:

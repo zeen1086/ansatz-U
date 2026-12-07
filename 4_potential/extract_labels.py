@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild one converged QE save into the current V1 v/B/N label package."""
+"""Extract V1 v/B/N labels from converged QE cases."""
 from __future__ import annotations
 
 import argparse
@@ -167,14 +167,53 @@ def extract(save: Path, scf_output: Path, executable: Path, output: Path) -> dic
 
 
 def main() -> None:
+    work = Path(os.path.normpath(Path(__file__).resolve().parents[1] / '../work'))
+    cases = work/'cases'
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--save', type=Path, required=True, help='Converged prefix.save directory')
-    parser.add_argument('--scf-output', type=Path, required=True, help='Complete original pw.x SCF log')
-    parser.add_argument('--executable', type=Path, required=True, help='Built export_labels.x (one MPI rank)')
-    parser.add_argument('--output', type=Path, required=True, help='New external per-configuration label directory')
+    parser.add_argument('case', nargs='*', help='Case names under ../work/cases')
+    parser.add_argument('--all', action='store_true', help='Extract all converged cases with no labels yet')
+    parser.add_argument('--save', type=Path, help='Converged prefix.save directory (default: the only tmp/*.save in the case)')
+    parser.add_argument('--scf-output', type=Path, help='Complete original pw.x SCF log (default: scf.out in the case)')
+    parser.add_argument('--executable', type=Path, help='Built exporter (default: ../work/label-build/export_labels.x)')
+    parser.add_argument('--output', type=Path, help='New label directory (default: ../work/labels/<case>)')
     args = parser.parse_args()
-    extract(args.save, args.scf_output, args.executable, args.output)
-    print(f'Wrote V1 v/B/N labels to {args.output}; no SCF or training performed.')
+    if args.all and args.case:
+        parser.error('Choose case names or --all')
+    if (args.all or len(args.case) > 1) and any((args.save, args.scf_output, args.executable, args.output)):
+        parser.error('Path overrides require a single case')
+    if args.all:
+        if not cases.is_dir():
+            parser.error(f'Case directory does not exist: {cases}')
+        directories = sorted(path for path in cases.iterdir() if path.is_dir())
+    elif args.case:
+        for name in args.case:
+            if Path(name).name != name or name in ('', '.', '..'):
+                parser.error(f'Expected a case name under {cases}, got {name!r}')
+        directories = [cases/name for name in args.case]
+    elif args.save:
+        directories = [args.save.absolute().parent.parent]
+    else:
+        parser.error('Provide a case name, --all, or --save')
+
+    executable = args.executable or work/'label-build/export_labels.x'
+    for directory in directories:
+        log = args.scf_output or directory/'scf.out'
+        output = args.output or work/'labels'/directory.name
+        if args.all:
+            if output.exists() or output.is_symlink():
+                print(f'Skipping {directory.name}: labels already exist')
+                continue
+            if not log.is_file() or 'convergence has been achieved' not in log.read_text(errors='replace'):
+                print(f'Skipping {directory.name}: missing scf.out or no convergence reported')
+                continue
+        save = args.save
+        if save is None:
+            matches = [path for path in (directory/'tmp').glob('*.save') if path.is_dir()]
+            if len(matches) != 1:
+                parser.error(f'{directory.name}: expected exactly one directory matching {directory}/tmp/*.save, found {len(matches)}')
+            save = matches[0]
+        extract(save, log, executable, output)
+        print(f'Wrote V1 v/B/N labels to {output}; no SCF or training performed.')
 
 
 if __name__ == '__main__':
