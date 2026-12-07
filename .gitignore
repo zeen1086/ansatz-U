@@ -56,3 +56,6 @@ hr_HYC_*
 !/7_spin/shared/.gitkeep
 /7_spin/spins/*
 !/7_spin/spins/.gitkeep
+
+# V4.5 model tables are the model itself.
+!v45/*.npz
