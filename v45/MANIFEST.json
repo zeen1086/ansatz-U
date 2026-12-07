@@ -1,0 +1,26 @@
+{
+  "files": {
+    "audit_inputs.npz": "e8e049264b7a8fc4b45f6704f2a31a308df2d91f2eba584cf2605794084f2016",
+    "density.npz": "c3b1f4e2c11e2b4cebaf33dfba2a1aa9bef243936d0e832b6bcef7979096c893",
+    "descriptor.npz": "7cea529cdb90fefb62137f5a252588939d3fc030f7c73f13d326122e553fead4",
+    "m.npz": "00f1c8e665141ddba5d2429824cbfcd7d5ae37d57e063fe3259d5d63ec8291e7",
+    "occupation.npz": "e299cf318c89af15a5b7411d6093426bfba9f7465ea20482ad99585a054b5355",
+    "predict.py": "ccb122270e775c25ac3dc57d90a137946b1a10cd3193cd955e01156d03f6978f",
+    "structure_1x4_80x160x36.npz": "8f561edc6bca0824e5fc3f350a4e273ce0a9b3621861ca7a2bbe0f3a38f24acc",
+    "structure_1x8_80x320x36.npz": "cdd76f0271f773e51e15a947c4676c8f59b127466015997d2ea3aa21757f6af6",
+    "structure_2x4_80x160x36.npz": "5c85b55d5c4339e33b1395328a53161983c39929892208378703c85a32c436d9",
+    "structure_sheared_80x160x36.npz": "1d4c3e8877ec9b2f574711a5fb48d2b19b9b39243651b81aa9675cfa2ef6a473",
+    "structure_square_80x80x36.npz": "5d4cec3f0452844c4127c7e4d6f6d911a543239d91900c0d40c93e94e76f5ff1",
+    "structure_straight_40x160x36.npz": "e3f15d130af301c60a00e435dead4e8ee42b8fb5006db9e1c398fa7eaa534df7",
+    "v.npz": "7d43890a37a77c7c75c5efeb7ffbbc0772d6f00dd4ad4dd1dac19e99219a00e5",
+    "xc76.py": "e14a81f5786bcd11c938065d0edeec8ff05839dab820ab43ad32c04561dac33c"
+  },
+  "algorithm": "sha256",
+  "lock_sha256": "679af75e787f7049ba9eecf576fe0dfe0738f8780ec210fb065114701b9ab7c1",
+  "units": {
+    "v": "eV, x fastest, even x only on sheared geometries",
+    "B": "Ry, full x-fast grid",
+    "N": "complex spinor occupation"
+  },
+  "manifest_excludes_itself": true
+}
