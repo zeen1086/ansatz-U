@@ -120,6 +120,16 @@ def quoted(value: str) -> str:
 
 
 def read_scf(text: str) -> dict:
+    """Frozen V1 accepts only its registered cell sizes."""
+    base = parse_scf(text)
+    system = base['groups']['SYSTEM']
+    if integer(system['nat']) not in (4, 16) or not 3 <= integer(system['ntyp']) <= 6:
+        raise ValueError('Require a 4- or 16-atom LaNiO2 input with 3 to 6 species')
+    return base
+
+
+def parse_scf(text: str) -> dict:
+    """Parse supported QE syntax without assuming a particular material."""
     text = without_comments(text)
     masked = mask_strings(text)
     groups = {}
@@ -160,8 +170,8 @@ def read_scf(text: str) -> dict:
         raise ValueError('The base input must be an SCF calculation')
     system = groups['SYSTEM']
     nat, ntyp = integer(system['nat']), integer(system['ntyp'])
-    if nat not in (4, 16) or not 3 <= ntyp <= 6:
-        raise ValueError('Require a 4- or 16-atom LaNiO2 input with 3 to 6 species')
+    if not 1 <= ntyp <= nat:
+        raise ValueError('Require 1 <= ntyp <= nat')
     lines = [line.strip() for line in text[cursor:].splitlines() if line.strip()]
     cards = {}
     i = 0

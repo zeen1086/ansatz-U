@@ -4,6 +4,12 @@ Run the commands below from the repository root. Replace `/absolute/...` with
 your paths. Keep pseudopotentials, calculation data, models and outputs outside
 the repository.
 
+For **2D square spin lattices with one magnetic site per chemical cell and no SOC**,
+see [the Python interface](square/README.md) and [a planar case](examples/square/planar_case.json).
+It covers QE input preparation, reference fits and matrix operations from
+external labels and basis data, and exchange analysis. The production workflow
+below retains its LaNiO₂-specific labels, binary formats and native drivers.
+
 ## 1. Set up and build
 
 Use an existing Python 3.11+ environment with NumPy/SciPy, gfortran and
